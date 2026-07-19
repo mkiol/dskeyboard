@@ -4,7 +4,7 @@ Name:       harbour-dskeyboard
 # << macros
 
 Summary:    Speech to Text Keyboard
-Version:    1.6.0
+Version:    1.6.1
 Release:    1
 Group:      Qt/Qt
 License:    LICENSE
@@ -74,9 +74,27 @@ cd %{buildroot}%{_datadir}/maliit/plugins/com/jolla/layouts/ \
 && cd %{_builddir}
 
 %post
+if [ -d /usr/share/maliit/plugins/com/jolla/handlers ]; then
+  cd /usr/share/maliit/plugins/com/jolla/handlers \
+  && ln -sf ../SttInputHandler.qml SttInputHandler.qml \
+  && ln -sf ../SpeechService.qml SpeechService.qml \
+  && ln -sf ../SttPanel.qml SttPanel.qml \
+  && ln -sf ../SpeechIndicator.qml SpeechIndicator.qml \
+  && ln -sf ../BusyIndicatorWithProgress.qml BusyIndicatorWithProgress.qml \
+  && ln -sf ../KeyBase.qml KeyBase.qml
+fi
 systemctl-user restart maliit-server >/dev/null 2>&1 || :
 
 %postun
+if [ -d /usr/share/maliit/plugins/com/jolla/handlers ]; then
+  cd /usr/share/maliit/plugins/com/jolla/handlers \
+  && rm -f SttInputHandler.qml \
+  && rm -f SpeechService.qml \
+  && rm -f SttPanel.qml \
+  && rm -f SpeechIndicator.qml \
+  && rm -f BusyIndicatorWithProgress.qml \
+  && rm -f KeyBase.qml
+fi
 systemctl-user restart maliit-server >/dev/null 2>&1 || :
 # >> install post
 # << install post
