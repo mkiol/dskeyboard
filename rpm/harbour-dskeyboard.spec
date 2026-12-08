@@ -3,8 +3,8 @@ Name:       harbour-dskeyboard
 # >> macros
 # << macros
 
-Summary:    Speech to Text Keyboard
-Version:    1.6.1
+Summary:    Speech Keyboard
+Version:    1.7.0
 Release:    1
 Group:      Qt/Qt
 License:    LICENSE
@@ -71,30 +71,21 @@ cd %{buildroot}%{_datadir}/maliit/plugins/com/jolla/layouts/ \
 && ln -sf tt.qml %{name}_tt.qml \
 && ln -sf uk.qml %{name}_uk.qml \
 && ln -sf zh_cn_stroke_simplified.qml %{name}_zh_cn_stroke_simplified.qml \
+&& cd %{buildroot}%{_datadir}/maliit/plugins/com/jolla \
+&& mkdir -p handlers \
+&& cd handlers \
+&& ln -sf ../SpeechKeyboardInputHandler.qml SpeechKeyboardInputHandler.qml \
+&& ln -sf ../SpeechKeyboardSpeechService.qml SpeechKeyboardSpeechService.qml \
+&& ln -sf ../SpeechKeyboardPanel.qml SpeechKeyboardPanel.qml \
+&& ln -sf ../SpeechKeyboardConfigurationPanel.qml SpeechKeyboardConfigurationPanel.qml \
+&& ln -sf ../SpeechKeyboardSpeechIndicator.qml SpeechKeyboardSpeechIndicator.qml \
+&& ln -sf ../KeyBase.qml KeyBase.qml \
 && cd %{_builddir}
 
 %post
-if [ -d /usr/share/maliit/plugins/com/jolla/handlers ]; then
-  cd /usr/share/maliit/plugins/com/jolla/handlers \
-  && ln -sf ../SttInputHandler.qml SttInputHandler.qml \
-  && ln -sf ../SpeechService.qml SpeechService.qml \
-  && ln -sf ../SttPanel.qml SttPanel.qml \
-  && ln -sf ../SpeechIndicator.qml SpeechIndicator.qml \
-  && ln -sf ../BusyIndicatorWithProgress.qml BusyIndicatorWithProgress.qml \
-  && ln -sf ../KeyBase.qml KeyBase.qml
-fi
 systemctl-user restart maliit-server >/dev/null 2>&1 || :
 
 %postun
-if [ -d /usr/share/maliit/plugins/com/jolla/handlers ]; then
-  cd /usr/share/maliit/plugins/com/jolla/handlers \
-  && rm -f SttInputHandler.qml \
-  && rm -f SpeechService.qml \
-  && rm -f SttPanel.qml \
-  && rm -f SpeechIndicator.qml \
-  && rm -f BusyIndicatorWithProgress.qml \
-  && rm -f KeyBase.qml
-fi
 systemctl-user restart maliit-server >/dev/null 2>&1 || :
 # >> install post
 # << install post
@@ -103,6 +94,7 @@ systemctl-user restart maliit-server >/dev/null 2>&1 || :
 %defattr(-,root,root,-)
 %defattr(0644,root,root,-)
 %{_datadir}/maliit/plugins/com/jolla/*.qml
+%{_datadir}/maliit/plugins/com/jolla/handlers/*.qml
 %{_datadir}/maliit/plugins/com/jolla/layouts/layouts_%{name}.conf
 %{_datadir}/maliit/plugins/com/jolla/layouts/%{name}_*.qml
 # >> files

@@ -1,4 +1,4 @@
-/* Copyright (C) 2021-2023 Michal Kosciesza <michal@mkiol.net>
+/* Copyright (C) 2021-2026 Michal Kosciesza <michal@mkiol.net>
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -12,6 +12,8 @@ import com.meego.maliitquick 1.0
 
 InputHandler {
     id: root
+
+    readonly property alias speechService: _speechService
 
     function formatText(text) {
         return Theme.highlightText(text, MInputMethodQuick.surroundingText, palette.highlightColor)
@@ -64,7 +66,7 @@ InputHandler {
     function sendText(text) {
         if (text.length === 0) return;
 
-        var key = Qt.createComponent("KeyBase.qml").createObject(speechService)
+        var key = Qt.createComponent("KeyBase.qml").createObject(root.speechService)
         key.text += text
 
         _handleKeyClick(key)
@@ -76,40 +78,43 @@ InputHandler {
         return code.toLowerCase()
     }
 
-//    onActiveChanged: {
-//        console.error("keyboard.layout.languageCode", keyboard.layout.languageCode)
-//        console.error("keyboard.layout.type", keyboard.layout.type)
-//    }
+    SpeechKeyboardSpeechService {
+        id: _speechService
 
-    SpeechService {
-        id: speechService
+        readonly property string layoutLang: _speechService.connected ? langIdFromCode(keyboard.layout.languageCode): ""
+        readonly property string lang: _speechService.connected && _speechService.sttLangs && _speechService.sttLangs[layoutLang] ? layoutLang : ""
 
-        readonly property string layoutLang: speechService.connected ?
-                                                 root.langIdFromCode(keyboard.layout.languageCode) : ""
-        readonly property string lang: speechService.connected && speechService.sttLangs
-                                       && speechService.sttLangs[layoutLang] ? layoutLang : ""
         active: root.active && keyboard.fullyOpen
     }
 
     topItem: Component {
         TopItem {
             threshold: Math.max(2 * keyboard.height, Theme.itemSizeSmall)
-            height: panel.height
+            height: confPanel.visible ? confPanel.height : panel.height
 
             Connections {
-                target: speechService
+                target: root.speechService
 
                 onIntermediateTextReady: {
                     if (text.length !== 0) panel.text = text
                 }
                 onTextReady: {
-                    panel.text = root.fixText(text)
-                    panel.dialogMode = true
-                }
-                onActiveChanged: {
-                    if (!speechService.active) {
+                    if (confPanel.optSttConfirm) {
+                        panel.text = root.fixText(text)
+                        panel.dialogMode = true
+                    } else {
                         panel.text = ""
                         panel.dialogMode = false
+                        root.sendText(root.fixText(text))
+                    }
+                }
+                onActiveChanged: {
+                    if (root.speechService.active) {
+                        confPanel.updateOpts()
+                    } else {
+                        panel.text = ""
+                        panel.dialogMode = false
+                        confPanel.opened = false
                     }
                 }
                 onListeningChanged: {
@@ -124,7 +129,7 @@ InputHandler {
             PasteButton {
                 id: pasteButton
 
-                x: panel.clicked || panel.down || speechService.listening || panel.text.length > 0 ? -width : 0
+                x: confPanel.opened || panel.clicked || panel.down || root.speechService.listening || panel.text.length > 0 ? -width : 0
                 Behavior on x { NumberAnimation { duration: 50 } }
                 onClicked: {
                     root.sendText(Clipboard.text)
@@ -132,61 +137,28 @@ InputHandler {
                 }
             }
 
-            SttPanel {
+            SpeechKeyboardPanel {
                 id: panel
 
                 anchors.left: pasteButton.right
                 anchors.right: parent.right
+                speechService: root.speechService
+                opened: !confPanel.opened
+                onAccept: root.sendText(text)
+                onConfigureClicked: confPanel.opened = true
 
-                property bool clicked: false
+                // conf options
+                optSttModelId: confPanel.optSttModelId
+                optSttPlayBeep: confPanel.optSttPlayBeep
+            }
 
-                clickable: !busy
-                status: speechService.taskState
-                off: !speechService.configured || !speechService.connected || speechService.lang.length === 0
-                busy: speechService.busy
-                textPlaceholder: {
-                    if (status === 2) return speechService.translate_literal("decoding")
-                    if (status === 3) return speechService.translate_literal("initializing")
-                    if (speechService.listening) return speechService.translate_literal("say_smth")
-                    return speechService.translate_literal("click_say_smth")
-                }
-                textPlaceholderActive: {
-                    if (!speechService.connected) return qsTr("Starting...")
-                    if (speechService.configured) {
-                        if (status === 2) return speechService.translate_literal("decoding")
-                        if (status === 3) return speechService.translate_literal("initializing")
-                        if (busy) return speechService.translate_literal("busy_stt")
-                        if (speechService.lang.length > 0) return textPlaceholder
-                    }
-                    return speechService.translate_literal("lang_not_conf")
-                }
+            SpeechKeyboardConfigurationPanel {
+                id: confPanel
 
-                onClick: {
-                    if (speechService.connected && !speechService.listening) clicked = true
-                    else clicked = false
-
-                    text = ""
-                    dialogMode = false
-
-                    if (status === 2 || status === 3 || status === 4) {
-                        speechService.cancel()
-                        return
-                    }
-
-                    if (speechService.listening) speechService.stopListen()
-                    else speechService.startListen(speechService.lang)
-                }
-
-                onAccept: {
-                    root.sendText(text)
-                    text = ""
-                    dialogMode = false
-                }
-
-                onDismiss: {
-                    text = ""
-                    dialogMode = false
-                }
+                anchors.left: parent.left
+                anchors.right: parent.right
+                opened: false
+                speechService: root.speechService
             }
         }
     }

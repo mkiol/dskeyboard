@@ -1,4 +1,4 @@
-/* Copyright (C) 2021-2023 Michal Kosciesza <michal@mkiol.net>
+/* Copyright (C) 2021-2026 Michal Kosciesza <michal@mkiol.net>
  *
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
@@ -39,19 +39,42 @@ Item {
     readonly property bool idle: dbus.state === 3 && !busy
 
     /*
-    Speech status:
+    State:
+    0 = Unknown
+    1 = Not Configured
+    2 = Busy
+    3 = Idle
+    4 = Listening Manual
+    5 = Listening Auto
+    6 = Transcribing File
+    7 = Listening One-sentence
+    8 = Playing speech
+    9 = Writing speech to file
+    10 = Translating
+    */
+    readonly property alias state: dbus.state
+
+    /*
+    Task state:
     0 = No Speech
     1 = Speech Detected
     2 = Speech Decoding/Encoding
     3 = Speech Initializing
     4 = Playing Speech
+    5 = Speech Paused
+    6 = Cancelling
     */
     readonly property alias taskState: dbus.taskState
 
     /*
-    Listening: microphone is in use
+    Listening: listening task (manual, auto, one-sentence, ...) is active
     */
     readonly property bool listening: dbus.state > 3 && dbus.state < 8 && !anotherAppConnected
+
+    /*
+    MicInUse: microphone is in use
+    */
+    readonly property bool micInUse: dbus.listeningState === 1 && !anotherAppConnected
 
     /*
     Playing: speech service plays audio
@@ -109,6 +132,12 @@ Item {
         list of langs for translation from
     */
     readonly property alias mntLangList: dbus.mntLangList
+
+    /*
+    SttModels: map [model_id] => [properties...]
+        map of STT models
+    */
+    readonly property alias sttModels: dbus.sttModels
 
     /*
     Configured: speech service has at least one language model configured
@@ -200,7 +229,7 @@ Item {
     /*
     StartListen: starts STT task
     */
-    function startListen(lang) {
+    function startListen(lang, play_beep) {
         if (busy) {
             console.error("cannot call startListen, speech service is busy")
             return
@@ -208,10 +237,14 @@ Item {
 
         if (!lang) lang = '';
 
+        var options = {
+            "stt_play_beep": (play_beep ? true : false)
+        }
+
         console.log("start listen")
 
-        dbus.typedCall("SttStartListen",
-                  [{"type": "i", "value": root.listeningMode}, {"type": "s", "value": lang}, {"type": "s", "value": ""}],
+        dbus.typedCall("SttStartListen2",
+                  [{"type": "i", "value": root.listeningMode}, {"type": "s", "value": lang}, {"type": "s", "value": ""}, {"type": "a{sv}", "value": options}],
                   function(result) {
                       dbus.myTask = result
                       dbus.updateStateProperties()
@@ -318,13 +351,50 @@ Item {
         return true
     }
 
+    /*
+    GetModels: return models matching type and language
+    Type: 0 - TTS + STT, 1 - STT, 2 - TTS
+    */
+    function getModels(type, lang, callback) {
+        if (busy) {
+            console.error("cannot call getModels, speech service is busy")
+            return false
+        }
+
+        dbus.typedCall("GetModels",
+                  [{"type": "i", "value": type}, {"type": "s", "value": lang}],
+                  function(result) {
+                      callback(result)
+                  }, _handle_error)
+
+        return true
+    }
+
     // private API
     function translate_literal(id) {
         if (connected) {
             var trans = dbus.translations[id]
-            if (trans.length > 0) return trans
+            if (trans && trans.length > 0) return trans
         }
         return ""
+    }
+
+    function setClientSetting(clientId, key, value) {
+        dbus.typedCall("SetClientSetting",
+                  [{"type": "s", "value": clientId}, {"type": "s", "value": key}, {"type": "v", "value": value}],
+                  function(result) {
+                      if (result < 0) {
+                          console.error("SetClientSetting failed")
+                      }
+                  }, _handle_error)
+    }
+
+    function getClientSetting(clientId, key, defaultValue, callback) {
+        dbus.typedCall("GetClientSetting",
+                  [{"type": "s", "value": clientId}, {"type": "s", "value": key}, {"type": "v", "value": defaultValue}],
+                  function(result) {
+                      callback(result)
+                  }, _handle_error)
     }
 
     // ------
@@ -383,6 +453,7 @@ Item {
         8 = Playing speech
         9 = Writing speech to file
         10 = Translating
+        11 = Repairing text
         */
         property int state: 0
 
@@ -393,8 +464,17 @@ Item {
         2 = Speech Decoding/Encoding
         3 = Speech Initializing
         4 = Playing Speech
+        5 = Speech Paused
+        6 = Cancelling
         */
         property int taskState: 0
+
+        /*
+        Listening states:
+        0 = No listening (microphone is not used)
+        1 = Listening (microphone is in use)
+        */
+        property int listeningState: 0
 
         /*
         SttLangs: map [lang_id] => [stt_model_id, stt_model_name]
@@ -437,6 +517,12 @@ Item {
             list of langs for translation from
         */
         property var mntLangList
+
+        /*
+        SttModels: map [model_id] => [properties...]
+            map of STT models
+        */
+        property var sttModels
 
         property int myTask: -1
         property int currentTask: -1
@@ -541,6 +627,10 @@ Item {
             dbus.mntLangList = langs
         }
 
+        function sttModelsPropertyChanged(models) {
+            dbus.sttModels = models
+        }
+
         function updateProperties() {
             updateStateProperties()
 
@@ -550,11 +640,15 @@ Item {
             dbus.sttLangList = dbus.getProperty("SttLangList")
             dbus.ttsLangList = dbus.getProperty("TtsLangList")
             dbus.sttTtsLangList = dbus.getProperty("SttTtsLangList")
-            dbus.mntLangs= dbus.getProperty("MntLangs")
-            dbus.mntLangList= dbus.getProperty("MntLangList")
+            dbus.mntLangs = dbus.getProperty("MntLangs")
+            dbus.mntLangList = dbus.getProperty("MntLangList")
+            dbus.sttModels = dbus.getProperty("SttModels")
 
             if (dbus.state === 0 || dbus.state === 2 ||
-                    dbus.sttLangList.length === 0) busyTimer.start()
+                    dbus.sttLangList.length === 0 ||
+                    dbus.ttsLangList.length === 0) {
+                busyTimer.start()
+            }
         }
 
         function updateStateProperties() {
@@ -563,8 +657,10 @@ Item {
             dbus.state = dbus.getProperty("State")
             if (dbus.currentTask > -1 && dbus.currentTask === dbus.myTask) {
                 dbus.taskState = dbus.getProperty("TaskState")
+                dbus.listeningState = dbus.getProperty("ListeningState")
             } else {
                 dbus.taskState = 0
+                dbus.listeningState = 0
             }
         }
 
