@@ -34,6 +34,8 @@ SilicaItem {
         }
     }
 
+    Component.onCompleted: updateOpts()
+
     function updateOpts() {
         speechService.getModels(/*STT*/1, langId,
             function(models) {
@@ -44,7 +46,7 @@ SilicaItem {
                 }
                 _sttModels = newSttModels
 
-                speechService.getClientSetting(_clientId, "stt_model_id", /*defaultValue=*/"",
+                speechService.getClientSetting(_clientId, "stt_model_id_" + speechService.lang, /*defaultValue=*/"",
                     function(result) {
                         optSttModelId = result
                         updateSttModelCombo()
@@ -58,8 +60,8 @@ SilicaItem {
 
     function updateSttModelCombo() {
         var idx = 0;
-        for (var i = 0; i < sttModels; ++i) {
-            if (models[i][0] === optSttModelId) {
+        for (var i = 0; i < _sttModels.length; ++i) {
+            if (_sttModels[i][0] === optSttModelId) {
                 idx = i
                 break
             }
@@ -108,7 +110,7 @@ SilicaItem {
             currentIndex: {
                 var models = root._sttModels
                 var currentModelId = root.optSttModelId
-                for (var i = 0; i < models; ++i) {
+                for (var i = 0; i < models.length; ++i) {
                     if (models[i][0] === currentModelId) {
                         return i
                     }
@@ -129,7 +131,7 @@ SilicaItem {
                 var models = root._sttModels
                 var modelId = models[currentIndex][0]
                 root.optSttModelId = modelId ? modelId : ""
-                speechService.setClientSetting(root._clientId, "stt_model_id", root.optSttModelId)
+                speechService.setClientSetting(root._clientId, "stt_model_id_" + root.speechService.lang, root.optSttModelId)
             }
         }
 
