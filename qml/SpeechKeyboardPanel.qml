@@ -31,6 +31,7 @@ SilicaItem {
     readonly property color _sColor: _active ? Theme.secondaryHighlightColor : Theme.secondaryColor
     readonly property bool _empty: text.length === 0
     readonly property string _textPlaceholder: {
+        if (root.speechService.invalidVersion) return qsTr("Installed %1 is too old!").arg("Speech Note")
         if (root.speechService.taskState === 2) {
             if (root.speechService.state === 5 && root.speechService.micInUse) {
                 return root.speechService.translate_literal("keep_talking")
@@ -45,6 +46,7 @@ SilicaItem {
     }
     readonly property string _textPlaceholderActive: {
         if (!root.speechService.connected) return qsTr("Starting...")
+        if (root.speechService.invalidVersion) return qsTr("Installed %1 is too old!").arg("Speech Note")
         if (root.speechService.configured) {
             if (root.speechService.taskState === 2) return root.speechService.translate_literal("decoding")
             if (root.speechService.taskState === 3) return root.speechService.translate_literal("initializing")
@@ -54,8 +56,8 @@ SilicaItem {
         }
         return root.speechService.translate_literal("lang_not_conf")
     }
-    readonly property bool _configurable: root.speechService.taskState !== 2 && root.speechService.taskState !== 2 && !root.speechService.listening
-    readonly property bool _off: !root.speechService.configured || !root.speechService.connected || root.speechService.lang.length === 0
+    readonly property bool _configurable: !_off && root.speechService.taskState !== 2 && root.speechService.taskState !== 2 && !root.speechService.listening
+    readonly property bool _off: !root.speechService.configured || root.speechService.invalidVersion || !root.speechService.connected || root.speechService.lang.length === 0
     readonly property double _buttonSize: Math.min(intermediateLabel.height + 2 * Theme.paddingLarge, Theme.itemSizeExtraSmall)
 
     height: row.height

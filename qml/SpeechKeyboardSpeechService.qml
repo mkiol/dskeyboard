@@ -20,6 +20,17 @@ Item {
     */
     property bool active: false
 
+
+    /*
+    Version: Speech Service version string "MAJOR.MINOR.PATCH"
+    */
+    readonly property alias version: dbus.version
+
+    /*
+    InvalidVersion: Connected service is too old
+    */
+    readonly property bool invalidVersion: connected && !compareVersions(version, "4.9.0")
+
     /*
     ListeningMode:
     0 = Automatic
@@ -399,6 +410,35 @@ Item {
 
     // ------
 
+    // Source - https://stackoverflow.com/a/6832670
+    // Posted by user123444555621
+    // Retrieved 2026-12-09, License - CC BY-SA 3.0
+    function compareVersions(installed, required) {
+        var a = installed.split('.');
+        var b = required.split('.');
+
+        for (var i = 0; i < a.length; ++i) {
+            a[i] = Number(a[i]);
+        }
+        for (var i = 0; i < b.length; ++i) {
+            b[i] = Number(b[i]);
+        }
+        if (a.length === 2) {
+            a[2] = 0;
+        }
+
+        if (a[0] > b[0]) return true;
+        if (a[0] < b[0]) return false;
+
+        if (a[1] > b[1]) return true;
+        if (a[1] < b[1]) return false;
+
+        if (a[2] > b[2]) return true;
+        if (a[2] < b[2]) return false;
+
+        return true;
+    }
+
     function _keepAliveTask() {
         if (dbus.myTask < 0) return
         dbus.typedCall("KeepAliveTask", [{"type": "i", "value": dbus.myTask}],
@@ -439,6 +479,11 @@ Item {
 
     DBusInterface {
         id: dbus
+
+        /*
+        Version: Speech Service version string "MAJOR.MINOR.PATCH"
+        */
+        property string version: ""
 
         /*
         States:
@@ -634,6 +679,7 @@ Item {
         function updateProperties() {
             updateStateProperties()
 
+            dbus.version = dbus.getProperty("Version")
             dbus.translations = dbus.getProperty("Translations")
             dbus.sttLangs = dbus.getProperty("SttLangs")
             dbus.ttsLangs = dbus.getProperty("TtsLangs")
