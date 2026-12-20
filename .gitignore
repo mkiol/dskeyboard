@@ -1,0 +1,12 @@
+# gitignore for dskeyboard
+*.code-workspace
+*.user*
+*.rpm
+*.deb
+*.bak
+*-old
+compile_commands.json
+build/
+build-*/
+misc/
+bak/
